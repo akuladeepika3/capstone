@@ -60,7 +60,7 @@
   </div>
 
   <h2>Abstract</h2>
-  <p>Scalify Commerce is a distributed e-commerce backend platform designed to demonstrate how a modern online commerce system can be decomposed into independently deployable services while still supporting coherent business workflows. The project uses Spring Boot 3 and an event-driven architecture to separate concerns across user management, product catalog management, order orchestration, payment processing, notification delivery, and centralized traffic control through an API Gateway. The platform combines REST APIs for direct client interaction with Kafka-based asynchronous messaging for cross-service workflows. Redis is used for caching, MySQL is used for persistence, Docker Compose is used for local deployment, and the infrastructure model is designed for later deployment on AWS using EC2, RDS, ElastiCache, and optionally MSK or ECS. The resulting system demonstrates eventual consistency, message-driven decoupling, and database-per-service boundaries in a realistic commerce domain.</p>
+  <p>Scalify Commerce is a distributed e-commerce backend platform designed to demonstrate how a modern online commerce system can be decomposed into independently deployable services while still supporting coherent business workflows. The project uses Spring Boot 3 and an event-driven architecture to separate concerns across user management, product catalog management, inventory ownership, order orchestration, payment processing, notification delivery, a dedicated user interface service, and centralized traffic control through an API Gateway. The platform combines REST APIs for direct client interaction with Kafka-based asynchronous messaging for cross-service workflows. Redis is used for caching, MySQL is used for persistence in the default setup, PostgreSQL portability is supported through JPA/Hibernate and externalized datasource configuration, Docker Compose is used for local deployment, and the infrastructure model is designed for later deployment on AWS using EC2, RDS, ElastiCache, and optionally MSK or ECS. The resulting system demonstrates eventual consistency, message-driven decoupling, search-enabled catalogue access, and database-per-service boundaries in a realistic commerce domain.</p>
 
   <h2>Chapter 1: Introduction</h2>
   <h3>1.1 Background</h3>
@@ -74,6 +74,10 @@
     <li>Use Kafka for asynchronous communication between order, payment, and notification workflows.</li>
     <li>Use Redis to improve read performance for selected service APIs.</li>
     <li>Use MySQL with database ownership kept per service.</li>
+    <li>Support a separate UI microservice for customer and seller workflows.</li>
+    <li>Separate inventory concerns from the product catalogue.</li>
+    <li>Support product search.</li>
+    <li>Keep the persistence layer extensible enough to move to PostgreSQL with minimal code changes.</li>
     <li>Provide Dockerized local deployment.</li>
     <li>Produce an AWS-ready infrastructure design.</li>
   </ul>
@@ -86,8 +90,10 @@
     <li>Spring Data JPA</li>
     <li>Spring Cloud Gateway</li>
     <li>Spring Kafka</li>
+    <li>Thymeleaf</li>
     <li>Redis with Spring Cache</li>
     <li>MySQL</li>
+    <li>PostgreSQL portability through JPA/Hibernate</li>
   </ul>
   <h3>2.2 DevOps and Infrastructure</h3>
   <ul>
@@ -98,12 +104,14 @@
 
   <h2>Chapter 3: System Architecture</h2>
   <h3>3.1 High-Level Architecture</h3>
-  <p>The architecture is centered around an API Gateway that receives all client traffic. Authentication is performed through the User Service, which issues JWTs. The gateway validates those tokens and forwards trusted identity headers to internal services. Product data is queried synchronously through REST APIs. Order placement is also a REST command, but downstream order confirmation is event-driven. Once an order is created, Order Service publishes an <code>order.created</code> event. Payment Service consumes it, records the payment result, and publishes <code>payment.processed</code>. Notification Service consumes the payment event and emits a user-facing confirmation or failure message. Order Service also consumes the payment result to finalize the order state.</p>
+  <p>The architecture is centered around an API Gateway that receives all client traffic. Authentication is performed through the User Service, which issues JWTs. The gateway validates those tokens and forwards trusted identity headers to internal services. A separate UI Service provides browser-facing seller and customer pages while still using the gateway as the single backend entry point. Product data is queried synchronously through REST APIs, while inventory is owned by a dedicated Inventory Service. Product search is supported directly by the catalogue service. Order placement is a REST command, but downstream order confirmation is event-driven. Once an order is created, Order Service publishes an <code>order.created</code> event. Payment Service consumes it, records the payment result, and publishes <code>payment.processed</code>. Notification Service consumes the payment event and emits a user-facing confirmation or failure message. Order Service also consumes the payment result to finalize the order state.</p>
   <h3>3.2 Implemented Microservices</h3>
   <ul>
     <li><strong>API Gateway</strong>: JWT validation, routing, identity propagation.</li>
+    <li><strong>UI Service</strong>: separate seller/customer web console, catalogue browsing, order placement, product and inventory management through gateway APIs.</li>
     <li><strong>User Service</strong>: registration, login, profile lookup, token issuance.</li>
-    <li><strong>Product Service</strong>: catalog APIs, stock updates, Redis caching.</li>
+    <li><strong>Product Service</strong>: catalog APIs, search, Redis caching.</li>
+    <li><strong>Inventory Service</strong>: inventory by product, warehouse, reserved and available quantity tracking.</li>
     <li><strong>Order Service</strong>: order capture, line-item persistence, event publication, status updates.</li>
     <li><strong>Payment Service</strong>: order-event consumption, payment persistence, downstream event publication.</li>
     <li><strong>Notification Service</strong>: payment-event consumption, notification persistence, mock email delivery.</li>
@@ -119,7 +127,7 @@
 
   <h2>Chapter 4: Database and Messaging Design</h2>
   <h3>4.1 Persistence</h3>
-  <p>Each service is configured with its own MySQL schema: <code>user_service</code>, <code>product_service</code>, <code>cart_service</code>, <code>order_service</code>, <code>payment_service</code>, and <code>notification_service</code>. This preserves ownership boundaries even in local development, where a single MySQL server hosts multiple schemas.</p>
+  <p>Each service is configured with its own MySQL schema: <code>user_service</code>, <code>product_service</code>, <code>inventory_service</code>, <code>cart_service</code>, <code>order_service</code>, <code>payment_service</code>, and <code>notification_service</code>. This preserves ownership boundaries even in local development, where a single MySQL server hosts multiple schemas.</p>
   <h3>4.2 Messaging Topics</h3>
   <ul>
     <li><code>order.created</code></li>
@@ -132,8 +140,10 @@
   <h3>5.1 Security</h3>
   <p>JWT generation is implemented in the User Service. JWT verification is centralized at the API Gateway, which reduces duplicate token validation code across services. After validation, the gateway forwards <code>X-User-Id</code>, <code>X-User-Email</code>, and <code>X-User-Role</code> headers to downstream services in the trusted internal network.</p>
   <h3>5.2 Caching</h3>
-  <p>Redis-backed caching is enabled for user, product, order, and payment lookups where repeated reads are likely to occur. This demonstrates how cache-first access can be layered over service-local persistence without abandoning the primary database as the source of truth.</p>
-  <h3>5.3 Event Flow</h3>
+  <p>Redis-backed caching is enabled for user, product, order, payment, and inventory-adjacent read patterns where repeated access is likely to occur. This demonstrates how cache-first access can be layered over service-local persistence without abandoning the primary database as the source of truth.</p>
+  <h3>5.3 UI and Search</h3>
+  <p>The platform includes a dedicated UI microservice that runs separately from the API gateway and backend services. It offers seller and customer screens for listing products, placing orders, adding products, and managing inventory through gateway APIs. Product search is implemented in Product Service and supports free-text and category filtering.</p>
+  <h3>5.4 Event Flow</h3>
   <ol>
     <li>The user authenticates and obtains a JWT.</li>
     <li>The user creates an order through the API Gateway.</li>
@@ -143,14 +153,16 @@
     <li>Order Service updates the final order status.</li>
     <li>Notification Service stores and dispatches a notification.</li>
   </ol>
-  <h3>5.4 Dockerized Deployment</h3>
-  <p>The repository includes service Dockerfiles, a top-level <code>docker-compose.yml</code>, MySQL schema initialization scripts, and MailHog for observing notification traffic during local development.</p>
+  <h3>5.5 Dockerized Deployment</h3>
+  <p>The repository includes service Dockerfiles, a top-level <code>docker-compose.yml</code>, MySQL schema initialization scripts, MailHog for observing notification traffic during local development, and dedicated containers for the UI and inventory services.</p>
 
   <h2>Chapter 6: Testing Strategy</h2>
   <h3>6.1 Implemented Coverage</h3>
   <ul>
     <li>JWT issuance behavior in User Service</li>
     <li>Catalog retrieval in Product Service</li>
+    <li>UI controller rendering</li>
+    <li>Inventory quantity recalculation</li>
     <li>Order total calculation in Order Service</li>
     <li>Payment outcome processing in Payment Service</li>
     <li>Notification persistence trigger behavior in Notification Service</li>
@@ -173,11 +185,12 @@
     <li>No transactional outbox yet</li>
     <li>No schema migration tool yet</li>
     <li>Inventory reservation is not implemented</li>
+    <li>UI authentication state is still token-paste based for demo simplicity</li>
     <li>End-to-end automated execution was blocked by missing local Maven and Docker tooling in this environment</li>
   </ul>
-  <p>Future enhancements include Flyway or Liquibase, Testcontainers integration tests, inventory reservation and compensation flows, observability instrumentation, and managed deployment to ECS/EKS plus MSK.</p>
+  <p>Future enhancements include Flyway or Liquibase, Testcontainers integration tests, inventory reservation and compensation flows, replacing the token-paste UI with a proper login/session model, observability instrumentation, and managed deployment to ECS/EKS plus MSK.</p>
 
   <h2>Conclusion</h2>
-  <p>Scalify Commerce demonstrates how to build a distributed e-commerce backend using Spring Boot microservices, JWT-based security, Kafka-driven domain workflows, Redis caching, MySQL persistence, and Dockerized deployment. The design follows modern backend architecture principles and is suitable both as a portfolio-grade system design project and as a baseline for deeper production-grade enhancements.</p>
+  <p>Scalify Commerce demonstrates how to build a distributed e-commerce backend using Spring Boot microservices, JWT-based security, Kafka-driven domain workflows, Redis caching, MySQL-backed service persistence, PostgreSQL portability through JPA/Hibernate, a separate UI microservice, a dedicated inventory service, and Dockerized deployment. The design follows modern backend architecture principles and is suitable both as a portfolio-grade system design project and as a baseline for deeper production-grade enhancements.</p>
 </body>
 </html>
