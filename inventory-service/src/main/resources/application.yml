@@ -1,0 +1,26 @@
+server:
+  port: 8088
+
+spring:
+  application:
+    name: inventory-service
+  datasource:
+    url: ${INVENTORY_DB_URL:${DB_URL:jdbc:mysql://localhost:3306/inventory_service}}
+    username: ${INVENTORY_DB_USERNAME:${DB_USERNAME:root}}
+    password: ${INVENTORY_DB_PASSWORD:${DB_PASSWORD:root}}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

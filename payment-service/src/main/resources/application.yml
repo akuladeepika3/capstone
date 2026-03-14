@@ -1,0 +1,33 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: payment-service
+  datasource:
+    url: ${PAYMENT_DB_URL:${DB_URL:jdbc:mysql://localhost:3306/payment_service}}
+    username: ${PAYMENT_DB_USERNAME:${DB_USERNAME:root}}
+    password: ${PAYMENT_DB_PASSWORD:${DB_PASSWORD:root}}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+
+scalify:
+  events:
+    order-created-topic: order.created
+    payment-processed-topic: payment.processed
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

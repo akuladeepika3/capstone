@@ -1,0 +1,33 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: user-service
+  datasource:
+    url: ${USER_DB_URL:${DB_URL:jdbc:mysql://localhost:3306/user_service}}
+    username: ${USER_DB_USERNAME:${DB_USERNAME:root}}
+    password: ${USER_DB_PASSWORD:${DB_PASSWORD:root}}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+
+scalify:
+  security:
+    jwt-secret: ${SCALIFY_JWT_SECRET:scalify-commerce-secret-key}
+    token-ttl-minutes: ${SCALIFY_JWT_TTL_MINUTES:120}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

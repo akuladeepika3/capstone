@@ -1,0 +1,231 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: scalify-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.2
+    container_name: scalify-redis
+    ports:
+      - "6379:6379"
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.1
+    container_name: scalify-zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: scalify-kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: scalify-mailhog
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  user-service:
+    build:
+      context: ./user-service
+    environment:
+      USER_DB_URL: jdbc:mysql://mysql:3306/user_service
+      USER_DB_USERNAME: root
+      USER_DB_PASSWORD: root
+      REDIS_HOST: redis
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SCALIFY_JWT_SECRET: scalify-commerce-secret-key
+    ports:
+      - "8081:8081"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      kafka:
+        condition: service_started
+
+  product-service:
+    build:
+      context: ./product-service
+    environment:
+      PRODUCT_DB_URL: jdbc:mysql://mysql:3306/product_service
+      PRODUCT_DB_USERNAME: root
+      PRODUCT_DB_PASSWORD: root
+      REDIS_HOST: redis
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    ports:
+      - "8082:8082"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      kafka:
+        condition: service_started
+
+  inventory-service:
+    build:
+      context: ./inventory-service
+    environment:
+      INVENTORY_DB_URL: jdbc:mysql://mysql:3306/inventory_service
+      INVENTORY_DB_USERNAME: root
+      INVENTORY_DB_PASSWORD: root
+      REDIS_HOST: redis
+    ports:
+      - "8088:8088"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  cart-service:
+    build:
+      context: ./cart-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/cart_service
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+      REDIS_HOST: redis
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    ports:
+      - "8083:8083"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      kafka:
+        condition: service_started
+
+  order-service:
+    build:
+      context: ./order-service
+    environment:
+      ORDER_DB_URL: jdbc:mysql://mysql:3306/order_service
+      ORDER_DB_USERNAME: root
+      ORDER_DB_PASSWORD: root
+      REDIS_HOST: redis
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    ports:
+      - "8084:8084"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      kafka:
+        condition: service_started
+
+  payment-service:
+    build:
+      context: ./payment-service
+    environment:
+      PAYMENT_DB_URL: jdbc:mysql://mysql:3306/payment_service
+      PAYMENT_DB_USERNAME: root
+      PAYMENT_DB_PASSWORD: root
+      REDIS_HOST: redis
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    ports:
+      - "8085:8085"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      kafka:
+        condition: service_started
+
+  notification-service:
+    build:
+      context: ./notification-service
+    environment:
+      NOTIFICATION_DB_URL: jdbc:mysql://mysql:3306/notification_service
+      NOTIFICATION_DB_USERNAME: root
+      NOTIFICATION_DB_PASSWORD: root
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      MAIL_HOST: mailhog
+      MAIL_PORT: 1025
+    ports:
+      - "8086:8086"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      mailhog:
+        condition: service_started
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+    environment:
+      UI_SERVICE_URL: http://ui-service:8087
+      USER_SERVICE_URL: http://user-service:8081
+      PRODUCT_SERVICE_URL: http://product-service:8082
+      INVENTORY_SERVICE_URL: http://inventory-service:8088
+      CART_SERVICE_URL: http://cart-service:8083
+      ORDER_SERVICE_URL: http://order-service:8084
+      PAYMENT_SERVICE_URL: http://payment-service:8085
+      NOTIFICATION_SERVICE_URL: http://notification-service:8086
+      SCALIFY_JWT_SECRET: scalify-commerce-secret-key
+    ports:
+      - "8080:8080"
+    depends_on:
+      ui-service:
+        condition: service_started
+      user-service:
+        condition: service_started
+      product-service:
+        condition: service_started
+      inventory-service:
+        condition: service_started
+      cart-service:
+        condition: service_started
+      order-service:
+        condition: service_started
+      payment-service:
+        condition: service_started
+      notification-service:
+        condition: service_started
+
+  ui-service:
+    build:
+      context: ./ui-service
+    environment:
+      GATEWAY_BASE_URL: http://localhost:8080
+    ports:
+      - "8087:8087"
+
+volumes:
+  mysql-data:
