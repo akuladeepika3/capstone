@@ -1,0 +1,151 @@
+Deployment Flow
+
+The deployment architecture of Scalify Commerce is designed in such a way that the project can run locally through Docker Compose and can also be extended to a cloud-hosted AWS deployment with minimal architectural change. The deployment model follows the same microservices boundaries used in the application design. Each service remains independently deployable, while common infrastructure such as networking, databases, cache, and message streaming are externalized into managed or semi-managed AWS resources.
+
+At a high level, the production-style deployment flow begins with users accessing the platform through the internet. Their requests are routed through a public entry layer, such as an Application Load Balancer, which forwards traffic to the API Gateway and UI Service. The API Gateway acts as the unified backend entry point and routes requests to the internal microservices such as User Service, Product Service, Inventory Service, Order Service, Payment Service, and Notification Service.
+
+Diagrammatically, the deployment flow can be understood as:
+
+Internet Users
+    ↓
+Application Load Balancer
+    ↓
+UI Service + API Gateway
+    ↓
+Internal Microservices
+    ↓
+RDS / Redis / Kafka / Mail / Monitoring
+
+EC2
+
+Amazon EC2 can be used as the initial compute layer for deploying the services. In the simplest production model, each microservice container can run on one or more EC2 instances using Docker. This is a practical first deployment strategy because it gives full control over the runtime environment while remaining simpler than a fully orchestrated Kubernetes-based setup.
+
+In this project, EC2 would host:
+
+- API Gateway
+- UI Service
+- User Service
+- Product Service
+- Inventory Service
+- Order Service
+- Payment Service
+- Notification Service
+
+This model is suitable for early-stage deployment because it is easy to configure, debug, and scale horizontally when needed.
+
+VPC
+
+The deployment would be enclosed inside an Amazon VPC to provide network isolation and security. The VPC would contain both public and private subnets.
+
+- Public subnet:
+  - Application Load Balancer
+  - Bastion host, if administrative access is needed
+
+- Private subnet:
+  - EC2 instances running backend services
+  - Amazon RDS
+  - ElastiCache
+  - Kafka infrastructure or Amazon MSK
+
+The VPC ensures that databases, cache, and internal services are not directly exposed to the public internet. Only the load balancer remains publicly accessible, while service-to-service communication remains internal.
+
+Security Groups
+
+Security Groups act as virtual firewalls around each AWS component. In this project, different security groups would be used for:
+
+- Load Balancer Security Group:
+  - allows inbound HTTP/HTTPS from the internet
+  - forwards traffic to API Gateway and UI Service
+
+- Application Security Group:
+  - allows traffic only from the load balancer or trusted internal services
+
+- Database Security Group:
+  - allows access only from the application instances
+
+- Cache Security Group:
+  - allows Redis access only from the application layer
+
+- Kafka/MSK Security Group:
+  - allows event communication only between trusted services
+
+This separation ensures that even if one part of the system is exposed, critical infrastructure such as the database and cache remain restricted to internal communication paths.
+
+RDS
+
+Amazon RDS is the recommended production persistence layer for this project. Since Scalify Commerce follows the database-per-service approach, each service can either have:
+
+- its own separate database instance, or
+- its own schema inside a managed RDS database server
+
+Examples:
+
+- user_service schema for User Service
+- product_service schema for Product Service
+- inventory_service schema for Inventory Service
+- order_service schema for Order Service
+- payment_service schema for Payment Service
+- notification_service schema for Notification Service
+
+Using RDS provides:
+
+- automated backups
+- improved reliability
+- easier scaling
+- managed patching and maintenance
+
+This is particularly useful in a microservices system where persistence must remain durable and operationally stable without depending on self-managed database infrastructure.
+
+Cache
+
+Redis is used in this project as the cache layer. In AWS, the suitable managed equivalent is Amazon ElastiCache for Redis.
+
+Redis/ElastiCache is important in this system for:
+
+- caching frequently requested product catalogue data
+- caching user lookups
+- reducing repetitive database reads
+- improving customer-facing response time during browsing and ordering
+
+By moving the cache to ElastiCache in production, the platform gains better operational stability, lower database load, and improved read performance.
+
+Managed Infra / Elastic Beanstalk
+
+For a more managed deployment option, AWS Elastic Beanstalk can be used in the early phases to deploy Dockerized services with less operational complexity. Elastic Beanstalk helps with:
+
+- environment provisioning
+- deployment orchestration
+- auto scaling
+- monitoring integration
+
+However, because this project contains multiple microservices, Elastic Beanstalk is better suited for a simpler deployment phase or for selected services. As the platform matures, a more scalable long-term direction would be:
+
+- ECS for container orchestration, or
+- EKS for Kubernetes-based orchestration
+
+For event streaming, Kafka can either remain self-managed on EC2 initially or be replaced by Amazon MSK in a more production-ready environment.
+
+Deployment Diagram
+
+A simple deployment diagram for this architecture is:
+
+Internet Users
+    ↓
+Application Load Balancer
+    ↓
+Public Subnet
+    ↓
+API Gateway / UI Service
+    ↓
+Private Subnet
+    ↓
++--------------------------------------------------+
+| User | Product | Inventory | Order | Payment    |
+| Notification | Cart | Kafka | Redis | Monitoring |
++--------------------------------------------------+
+    ↓
+Amazon RDS / ElastiCache / MSK
+
+Summary
+
+The AWS deployment flow of Scalify Commerce is designed to preserve the same architectural principles as the local environment. EC2 provides the initial compute layer, VPC isolates the network, Security Groups enforce access control, RDS manages persistence, ElastiCache provides the cache layer, and managed deployment options such as Elastic Beanstalk or ECS/EKS provide scalability for production. This deployment approach ensures that the platform remains modular, secure, and ready for gradual cloud-scale evolution.

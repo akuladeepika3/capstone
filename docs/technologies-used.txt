@@ -1,0 +1,185 @@
+Technologies Used
+
+The implementation of Scalify Commerce uses a carefully selected set of backend, infrastructure, and deployment technologies. Each technology was chosen not only for implementation convenience but also because it reflects real-world engineering practices used in modern distributed systems.
+
+Spring Boot
+
+Spring Boot is the primary framework used to build all the microservices in this project. It simplifies service development by reducing boilerplate configuration and providing production-ready support for REST APIs, dependency injection, validation, configuration management, and embedded server execution.
+
+In this project, Spring Boot is used to implement:
+
+- API Gateway
+- UI Service
+- User Service
+- Product Service
+- Inventory Service
+- Order Service
+- Payment Service
+- Notification Service
+
+Real-life application:
+Spring Boot is widely used in enterprise systems such as banking applications, SaaS platforms, logistics systems, healthcare portals, and high-scale transactional platforms where stable backend service development is required.
+
+Spring Security
+
+Spring Security is used in this project to support authentication and access control. JWT token generation is handled by User Service, while token validation is centralized in the API Gateway. This provides a clean security boundary and avoids duplicating authentication logic across services.
+
+Real-life application:
+Spring Security is used in enterprise applications where API authentication, role-based access control, secure login, and authorization flows are critical.
+
+Spring Data JPA
+
+Spring Data JPA is the persistence abstraction layer used in this project. It allows entities and repositories to be defined at the application layer without tightly coupling business logic to a specific SQL database engine.
+
+In this project, Spring Data JPA is used to persist:
+
+- users
+- products
+- inventory items
+- orders
+- order line items
+- payment records
+- notification logs
+
+Real-life application:
+Spring Data JPA is commonly used in enterprise CRUD-heavy systems, internal business tools, customer management systems, commerce platforms, and ERP applications where relational persistence is required.
+
+It is especially important in this project because it supports the goal of database portability. Since the code is written against JPA/Hibernate abstractions rather than vendor-specific queries everywhere, moving from MySQL to PostgreSQL becomes much easier.
+
+Spring Cloud Gateway
+
+Spring Cloud Gateway is used as the centralized ingress point for backend traffic. It validates JWT tokens, routes requests to the correct services, and injects user context headers after successful authentication.
+
+Real-life application:
+API gateways are used in large-scale systems to:
+
+- centralize routing
+- apply authentication policies
+- manage cross-cutting concerns
+- reduce direct client-to-service coupling
+
+This mirrors how production microservices platforms handle entry-point security and service routing.
+
+Spring Kafka
+
+Spring Kafka is used to build the event-driven parts of the system. Kafka acts as the event streaming platform between services, especially for the order-to-payment-to-notification workflow.
+
+In this project:
+
+- Order Service publishes order.created
+- Payment Service consumes order.created and publishes payment.processed
+- Order Service consumes payment.processed
+- Notification Service consumes payment.processed
+
+Real-life application:
+Kafka is heavily used in systems that require asynchronous processing, event streaming, and high-throughput communication. Examples include:
+
+- e-commerce order pipelines
+- payment processing systems
+- recommendation engines
+- analytics pipelines
+- ride-sharing event streams
+
+Kafka is particularly useful in this project because it decouples services and improves resilience.
+
+Redis
+
+Redis is used as the caching layer in this project. It helps reduce repeated database reads for frequently accessed data such as user and product lookups.
+
+Real-life application:
+Redis is often used for:
+
+- product catalogue caching
+- session storage
+- rate limiting
+- leaderboard systems
+- short-lived data storage
+
+In the context of this project, Redis improves system responsiveness and reduces the load on relational databases.
+
+MySQL
+
+MySQL is the default relational database used in the local deployment of this project. Each service is configured to use its own schema, preserving the database-per-service principle even when a shared MySQL server is used in development.
+
+Real-life application:
+MySQL is widely used in web applications, e-commerce systems, CMS platforms, and business applications where reliable transactional storage is required.
+
+PostgreSQL
+
+PostgreSQL is included as a portability target in the project. The services use JPA/Hibernate abstractions and externalized datasource configuration so that the system can be migrated from MySQL to PostgreSQL with relatively small code changes.
+
+Real-life application:
+PostgreSQL is widely used in analytics-heavy platforms, SaaS systems, geospatial systems, enterprise applications, and cloud-hosted transactional systems due to its reliability and advanced SQL support.
+
+The inclusion of PostgreSQL support strengthens the long-term flexibility of the project.
+
+Docker
+
+Docker is used to package the services into isolated containers. Each microservice has its own Dockerfile, and the complete system is orchestrated using Docker Compose.
+
+Real-life application:
+Docker is widely used to ensure consistent deployment across developer systems, testing environments, and production environments. It is especially important in microservice architectures because it standardizes runtime environments.
+
+Docker Compose
+
+Docker Compose is used in this project to run the full local stack, including:
+
+- all application services
+- MySQL
+- Redis
+- Kafka
+- Zookeeper
+- MailHog
+
+Real-life application:
+Docker Compose is commonly used for local development, integration testing, and small deployment setups where multiple dependent services need to be started together.
+
+AWS Cloud Components
+
+The project is designed with AWS deployment in mind. The target AWS building blocks include:
+
+- EC2 for initial service hosting
+- VPC for network isolation
+- Security Groups for access control
+- RDS for managed relational persistence
+- ElastiCache for Redis
+- MSK for managed Kafka in a production-scale setup
+
+Real-life application:
+AWS services are widely used in production systems for scalable, secure, and managed infrastructure deployment.
+
+MailHog
+
+MailHog is used as a local mock email server. It captures emails sent by Notification Service and provides a browser-based inbox for testing.
+
+Real-life application:
+Tools like MailHog are useful in development and QA environments where email flows need to be tested safely without sending real customer emails.
+
+Thymeleaf
+
+Thymeleaf is used in the UI Service to provide a simple server-rendered web interface for customer and seller interactions.
+
+Real-life application:
+Thymeleaf is often used in Spring applications where lightweight server-side rendering is sufficient and a full frontend SPA framework is not necessary.
+
+Diagrammatic Summary
+
+A simple technology interaction view can be represented as:
+
+UI Service / API Gateway
+    ↓
+Spring Boot Microservices
+    ↓
+Spring Data JPA + MySQL / PostgreSQL
+    ↓
+Redis Cache
+    ↓
+Kafka Event Stream
+    ↓
+Notification + MailHog
+    ↓
+Docker / AWS Deployment Layer
+
+Summary
+
+The technologies used in Scalify Commerce were selected to reflect modern backend engineering practices. Spring Boot and Spring Security support service implementation and authentication. Spring Data JPA provides persistence abstraction and future database flexibility. Kafka enables event-driven coordination, Redis improves performance, MySQL and PostgreSQL provide relational storage flexibility, Docker enables reproducible deployment, and AWS provides the target cloud infrastructure path. Together, these technologies make the project both technically relevant and practically applicable to real-world distributed systems.
