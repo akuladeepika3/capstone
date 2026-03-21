@@ -1,0 +1,212 @@
+Database Schema Summary
+
+Important Note
+
+Because this is a microservices project with database-per-service design, most relationships across services are logical, not physical SQL foreign keys across schemas. Physical foreign keys exist mainly inside a single service database, such as CustomerOrder -> OrderLineItem.
+
+1. User Service
+
+Schema: user_service
+Entity: UserAccount
+
+Fields:
+- id : Long : Primary Key
+- email : String : Unique
+- passwordHash : String
+- fullName : String
+- role : String
+- createdAt : Instant
+
+Keys:
+- Primary Key: id
+- Unique Key: email
+
+Cardinality:
+- One UserAccount can place many CustomerOrder records
+- This is a logical cross-service relation, not a DB foreign key
+
+2. Product Service
+
+Schema: product_service
+Entity: Product
+
+Fields:
+- id : Long : Primary Key
+- sku : String : Unique
+- name : String
+- description : String
+- price : BigDecimal
+- availableQuantity : Integer
+- category : String
+- active : boolean
+- updatedAt : Instant
+
+Keys:
+- Primary Key: id
+- Unique Key: sku
+
+Cardinality:
+- One Product can appear in many OrderLineItem records
+- One Product maps to one InventoryItem
+- Both are logical cross-service relations
+
+3. Inventory Service
+
+Schema: inventory_service
+Entity: InventoryItem
+
+Fields:
+- id : Long : Primary Key
+- productId : Long : Unique
+- warehouseCode : String
+- totalQuantity : Integer
+- reservedQuantity : Integer
+- availableQuantity : Integer
+- updatedAt : Instant
+
+Keys:
+- Primary Key: id
+- Unique Key: productId
+
+Foreign Keys:
+- No physical foreign key
+- productId logically refers to Product.id
+
+Cardinality:
+- One Product to one InventoryItem
+
+4. Order Service
+
+Schema: order_service
+
+Entity: CustomerOrder
+
+Fields:
+- id : Long : Primary Key
+- userId : Long
+- totalAmount : BigDecimal
+- currency : String
+- shippingAddress : String
+- status : OrderStatus
+- createdAt : Instant
+
+Keys:
+- Primary Key: id
+
+Foreign Keys:
+- No physical foreign key to UserAccount
+- userId logically refers to UserAccount.id
+
+Entity: OrderLineItem
+
+Fields:
+- id : Long : Primary Key
+- order : CustomerOrder
+- productId : Long
+- productName : String
+- quantity : Integer
+- unitPrice : BigDecimal
+
+Keys:
+- Primary Key: id
+
+Foreign Keys:
+- Physical foreign key: order_id -> CustomerOrder.id
+- No physical foreign key to Product
+- productId logically refers to Product.id
+
+Cardinality:
+- One CustomerOrder to many OrderLineItem
+- Many CustomerOrder to one UserAccount logically
+- Many OrderLineItem to one Product logically
+
+5. Payment Service
+
+Schema: payment_service
+Entity: PaymentRecord
+
+Fields:
+- id : Long : Primary Key
+- orderId : Long : Unique
+- userId : Long
+- amount : BigDecimal
+- currency : String
+- status : PaymentStatus
+- transactionId : String : Unique
+- processedAt : Instant
+- reason : String
+
+Keys:
+- Primary Key: id
+- Unique Key: orderId
+- Unique Key: transactionId
+
+Foreign Keys:
+- No physical foreign key
+- orderId logically refers to CustomerOrder.id
+- userId logically refers to UserAccount.id
+
+Cardinality:
+- One CustomerOrder to one PaymentRecord logically
+- One UserAccount to many PaymentRecord logically
+
+6. Notification Service
+
+Schema: notification_service
+Entity: NotificationLog
+
+Fields:
+- id : Long : Primary Key
+- orderId : Long
+- userId : Long
+- channel : String
+- subject : String
+- message : String
+- deliveryStatus : String
+- sentAt : Instant
+
+Keys:
+- Primary Key: id
+
+Foreign Keys:
+- No physical foreign key
+- orderId logically refers to CustomerOrder.id
+- userId logically refers to UserAccount.id
+
+Cardinality:
+- One CustomerOrder to many NotificationLog
+- One UserAccount to many NotificationLog
+
+7. Cart Service
+
+Schema: cart_service
+
+Current state:
+- No actual persisted cart entity is implemented yet
+- It is currently a placeholder service
+
+Overall Cardinalities
+
+- UserAccount 1 -> M CustomerOrder
+- CustomerOrder 1 -> M OrderLineItem
+- Product 1 -> M OrderLineItem
+- Product 1 -> 1 InventoryItem
+- CustomerOrder 1 -> 1 PaymentRecord
+- CustomerOrder 1 -> M NotificationLog
+- UserAccount 1 -> M PaymentRecord
+- UserAccount 1 -> M NotificationLog
+
+Physical Foreign Keys Actually Present
+
+Inside order_service:
+- order_line_items.order_id -> orders.id
+
+Logical Foreign Keys Across Services
+
+- customer_order.userId -> user_account.id
+- order_line_item.productId -> product.id
+- inventory_item.productId -> product.id
+- payment_record.orderId -> customer_order.id
+- payment_record.userId -> user_account.id
+- notification_log.orderId -> customer_order.id
+- notification_log.userId -> user_account.id
